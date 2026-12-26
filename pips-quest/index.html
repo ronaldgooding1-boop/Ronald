@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pip’s Quest</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#14342b">
+<style>body{margin:0;background:#14342b;color:#f4f1de;font:18px system-ui,sans-serif;text-align:center;padding:16px}
+#pet{font-size:90px}.card{background:#1f4d3f;border-radius:14px;padding:12px;margin:10px 0}
+#arrow{font-size:60px;display:inline-block}button{font-size:18px;padding:14px;margin:5px;border:0;border-radius:12px;background:#f2cc8f;color:#222}</style></head><body>
+<h1>Pip’s Quest</h1><div id="pet"></div><div id="mood"></div>
+<div class="card" id="stats"></div>
+<div class="card"><div id="arrow">⬆️</div><div id="hint">Tap Start and go outside.</div></div>
+<button onclick="start()">Start GPS</button><button onclick="feed()">Feed berry</button><button onclick="test()">Test step</button>
+<p id="msg">The arrow treats the top of the screen as north. Watch the road, not the phone.</p>
+<script>
+let s={food:80,berries:3,gems:0,walked:0},anchor=null,pos=null,goal=null,watching=false,carry=0;
+try{Object.assign(s,JSON.parse(localStorage.pip||'{}'))}catch(e){}
+const $=id=>document.getElementById(id),R=Math.PI/180;
+function dist(a,b){const x=(b.lon-a.lon)*R*Math.cos((a.lat+b.lat)/2*R),y=(b.lat-a.lat)*R;return Math.hypot(x,y)*6371000}
+function move(p,m,b){return{lat:p.lat+m*Math.cos(b)/111320,lon:p.lon+m*Math.sin(b)/(111320*Math.cos(p.lat*R))}}
+function newGoal(){goal=move(pos,60+Math.random()*60,Math.random()*2*Math.PI)}
+function show(){
+ $('pet').textContent=s.food<25?'🥺':s.gems>=5?'🐉':s.gems>=2?'🦊':'🐣';
+ $('mood').textContent=s.food<25?'Pip is hungry!':s.gems>=5?'Pip is a dragon. You won!':'Pip wants to explore.';
+ $('stats').textContent=`🍗 ${Math.round(s.food)}  🫐 ${s.berries}  💎 ${s.gems}/5  👣 ${Math.round(s.walked)} m`;
+ if(pos&&goal){const y=goal.lat-pos.lat,x=(goal.lon-pos.lon)*Math.cos(pos.lat*R);
+  $('arrow').style.transform=`rotate(${Math.atan2(x,y)/R}deg)`;
+  $('hint').textContent=`Crystal is ${Math.round(dist(pos,goal))} m away`}
+ try{localStorage.pip=JSON.stringify(s)}catch(e){}
+}
+function update(p){
+ pos=p;if(!anchor){anchor=p;if(!goal)newGoal();return show()}
+ const d=dist(anchor,p),secs=(p.t-anchor.t)/1000;
+ if(d<Math.max(8,p.acc/2))return show();
+ anchor=p;
+ if(secs>0&&d/secs>4){$('msg').textContent='Too fast! Pip only counts walking.';return show()}
+ s.walked+=d;carry+=d;s.food=Math.max(0,s.food-d/40);
+ while(carry>=50){carry-=50;s.berries++;$('msg').textContent='Pip found a berry!'}
+ if(dist(p,goal)<20){s.gems++;newGoal();$('msg').textContent='💎 Crystal found!';navigator.vibrate&&navigator.vibrate(300)}
+ show()
+}
+function start(){
+ if(watching)return;
+ if(!navigator.geolocation){$('hint').textContent='This phone has no GPS access.';return}
+ watching=true;$('hint').textContent='Finding you…';
+ navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});
+ navigator.geolocation.watchPosition(g=>{const c=g.coords;if(c.accuracy<=40)update({lat:c.latitude,lon:c.longitude,acc:c.accuracy,t:g.timestamp})},
+  e=>$('hint').textContent='GPS problem: '+e.message,{enableHighAccuracy:true})
+}
+function test(){const p=pos||{lat:8.48,lon:-13.23,acc:5,t:0};if(!pos)update(p);
+ const y=goal.lat-pos.lat,x=(goal.lon-pos.lon)*Math.cos(pos.lat*R);
+ anchor=pos;update({...move(pos,15,Math.atan2(x,y)),acc:5,t:anchor.t+15000})}
+function feed(){if(s.berries&&s.food<100){s.berries--;s.food=Math.min(100,s.food+20)}show()}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+show();
+</script></body></html>
